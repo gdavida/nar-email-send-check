@@ -1,0 +1,29 @@
+/* Print / PDF layout — Letter, one report */
+@page{size:letter;margin:.6in .65in}
+body{background:#fff;font-size:11px;color:#0E2036}
+.top{background:none;color:#0E2036;padding:0 0 10px;min-height:0;border-bottom:3px solid #006BB7;margin-bottom:14px}
+.top h1{color:#0E2036;font-size:16px}
+.team{color:#3D4855;border-color:#D9E0E7}
+.top .meta{color:#3D4855}
+.block-r{background:#006BB7;color:#fff}
+main{max-width:none;padding:0;gap:14px}
+.input-card,#status,.actions,.pills,.batch-foot,.tabs,.open,dialog{display:none !important}
+.card,.stat{border-color:#D9E0E7;border-radius:0;box-shadow:none;break-inside:avoid}
+.result{break-inside:avoid;margin-bottom:12px}
+.result-head{padding:12px 14px}
+.result .email{font-size:14px}
+.chip{border:1px solid #0E2036;background:#fff !important;color:#0E2036 !important;border-radius:2px;padding:3px 6px;font-size:9px}
+.checks li{padding:8px 14px;grid-template-columns:20px 1fr}
+.checks li.fail,.checks li.some{background:#fff}
+.checks li.fail .name::after{content:"  — FAIL";font-weight:700}
+.checks .list{columns:2}
+.result-body{grid-template-columns:minmax(0,2fr) minmax(200px,1fr)}
+.next{background:#fff;color:#0E2036;border-left:1px solid #D9E0E7}
+.next .k{color:#3D4855}
+.stats{grid-template-columns:repeat(5,1fr)}
+.stat b{font-size:20px}
+.t th{background:#fff;border-bottom:1.5px solid #0E2036}
+.t tr.expand{display:none}
+.t .caret{display:none}
+.summary-head h2::after{content:" — " attr(data-when)}
+a{color:#0E2036;text-decoration:none}

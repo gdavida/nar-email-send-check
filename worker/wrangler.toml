@@ -1,0 +1,20 @@
+name = "nar-email-send-check"
+main = "src/index.js"
+compatibility_date = "2026-06-01"
+
+# Static front end, served by the same Worker (one URL, one Access policy)
+[assets]
+directory = "../web"
+not_found_handling = "single-page-application"
+
+# Secrets (set with `wrangler secret put <NAME>`, never in this file):
+#   ITERABLE_API_KEY   required — a Standard (server-side) key for the NAR project
+#   ACCESS_CODE        optional — shared passcode the front end asks for once per browser session.
+#                      Leave unset if Cloudflare Access is in front of this Worker.
+
+[vars]
+# Comma-separated extra origins allowed to call /api/check (not needed when the UI is served here)
+ALLOWED_ORIGINS = ""
+
+[observability]
+enabled = true

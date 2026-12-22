@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Email Send Check — NAR</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="print.css" media="print">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <div class="block-r" aria-hidden="true">R</div>
+    <h1>Email Send Check</h1>
+    <span class="team">Email Team</span>
+  </div>
+  <div class="meta"><span>Iterable project: NAR</span></div>
+</header>
+
+<main>
+  <section class="card input-card">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" id="tab-single" aria-selected="true" aria-controls="panel-single" type="button">Single email</button>
+      <button class="tab" role="tab" id="tab-list" aria-selected="false" aria-controls="panel-list" type="button">Paste a list</button>
+    </div>
+
+    <form id="panel-single" role="tabpanel" aria-labelledby="tab-single" class="panel">
+      <label for="email">Member email</label>
+      <div class="row">
+        <input id="email" class="field" type="email" autocomplete="off" spellcheck="false" placeholder="name@domain.com" required>
+        <button class="btn" type="submit">Check</button>
+      </div>
+    </form>
+
+    <form id="panel-list" role="tabpanel" aria-labelledby="tab-list" class="panel" hidden>
+      <label for="list">Member emails · one per line, or paste a column from a sheet</label>
+      <textarea id="list" rows="6" spellcheck="false" placeholder="one@example.com&#10;two@example.com"></textarea>
+      <div class="row between">
+        <span class="hint" id="list-count">0 addresses · duplicates and blank lines are dropped · up to 200 at a time</span>
+        <div class="row">
+          <label class="ghost file-btn">Upload CSV<input id="csv" type="file" accept=".csv,.txt,text/csv,text/plain" hidden></label>
+          <button class="btn" type="submit" id="list-submit">Check emails</button>
+        </div>
+      </div>
+    </form>
+
+    <p class="hint">Looks the profile up in Iterable and checks suppression lists, hard and rolling soft bounces, typo domains, channel and message type opt-outs, and Iterable’s own skipped-send reasons (including frequency caps). Nothing is stored — print or download the result if you need to keep it.</p>
+  </section>
+
+  <section id="status" class="status" hidden></section>
+  <section id="results" hidden></section>
+</main>
+
+<dialog id="gate">
+  <form method="dialog" class="gate-form">
+    <h2>Access code</h2>
+    <p>This tool is for the NAR email team. Enter the shared access code to continue.</p>
+    <input id="gate-code" class="field" type="password" autocomplete="current-password" required>
+    <button class="btn" type="submit">Continue</button>
+  </form>
+</dialog>
+
+<template id="tpl-result">
+  <article class="card result">
+    <header class="result-head">
+      <div>
+        <h2 class="email"></h2>
+        <div class="sub"></div>
+      </div>
+      <div class="head-right">
+        <span class="chip"></span>
+        <div class="row actions">
+          <button class="ghost sm print-one" type="button">Print / PDF</button>
+          <button class="ghost sm csv-one" type="button">Download CSV</button>
+        </div>
+      </div>
+    </header>
+    <div class="result-body">
+      <ul class="checks"></ul>
+      <aside class="side">
+        <div class="next">
+          <div class="k">Next steps</div>
+          <ol></ol>
+          <a class="open" target="_blank" rel="noopener">Open profile in Iterable</a>
+        </div>
+        <div class="activity">
+          <div class="k">Recent activity</div>
+          <div class="events"></div>
+          <div class="foot">Last 200 events scanned</div>
+        </div>
+      </aside>
+    </div>
+  </article>
+</template>
+
+<script src="app.js"></script>
+</body>
+</html>
