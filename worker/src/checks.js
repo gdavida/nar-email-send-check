@@ -101,6 +101,7 @@ export function checkOptOuts(user) {
   const chanIds = (user.unsubscribedChannelIds || []).map(Number);
   const mtIds = (user.unsubscribedMessageTypeIds || []).map(Number);
   const channels = chanIds.map(id => ({ id, name: CHANNELS[id]?.name || 'Channel ' + id, kind: CHANNELS[id]?.kind || 'unknown' }));
+  const subscribedChannels = Object.entries(CHANNELS).filter(([id]) => !chanIds.includes(Number(id))).map(([id, c]) => ({ id: Number(id), name: c.name, kind: c.kind }));
   const messageTypes = mtIds.map(id => ({ id, name: MESSAGE_TYPES[id]?.name || 'Message type ' + id, channel: CHANNELS[MESSAGE_TYPES[id]?.channel]?.name || null }));
   const total = channels.length + messageTypes.length;
   const transactional = channels.filter(c => c.kind === 'transactional');
@@ -108,13 +109,13 @@ export function checkOptOuts(user) {
   let summary;
   if (!total) summary = 'Subscribed to every channel and message type';
   else if (channels.length >= allChannels) summary = 'Unsubscribed from every channel';
-  else summary = 'Opted out of ' + channels.length + ' channel' + (channels.length === 1 ? '' : 's') + (messageTypes.length ? ' and ' + messageTypes.length + ' message type' + (messageTypes.length === 1 ? '' : 's') : '') + (transactional.length ? ' — including transactional: ' + transactional.map(t => t.name).join(', ') : '');
+  else summary = 'Opted out of ' + channels.length + ' of ' + allChannels + ' channels' + (messageTypes.length ? ' and ' + messageTypes.length + ' message type' + (messageTypes.length === 1 ? '' : 's') : '') + (transactional.length ? ' — including transactional: ' + transactional.map(t => t.name).join(', ') : '');
   return {
     id: 'optouts', label: 'Channel & message type opt-outs',
     pass: total === 0,
     blocks: total === 0 ? null : (channels.length >= allChannels ? 'all' : 'some'),
     summary,
-    detail: { channels, messageTypes },
+    detail: { channels, messageTypes, subscribedChannels, totalChannels: allChannels },
   };
 }
 

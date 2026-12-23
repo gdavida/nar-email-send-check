@@ -88,6 +88,20 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 .checks .why{font-size:13px;color:var(--g700);margin-top:2px;line-height:1.5}
 .checks .list{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--g700);columns:2;column-gap:24px}
 .checks .list li{display:list-item;padding:1px 0;border:0;break-inside:avoid}
+.checks .keep{margin-top:8px;font-size:13px;line-height:1.55;color:var(--g700)}
+.checks .keep b{font-weight:600;color:var(--midnight)}
+.checks .keep em{font-style:normal;color:var(--cobalt);font-weight:500}
+.checks .dim{color:var(--g500)}
+.checks .more{margin-top:6px;font-size:13px}
+.checks .more summary{cursor:pointer;color:var(--cobalt);font-weight:500;list-style:none}
+.checks .more summary::before{content:"▸ ";font-size:11px}
+.checks .more[open] summary::before{content:"▾ "}
+.checks .more > div{margin-top:6px;color:var(--g700);line-height:1.6}
+.checks > li.help{background:var(--paper);padding:10px 28px}
+.checks > li.help summary{cursor:pointer;font:600 12px var(--brand);letter-spacing:.04em;text-transform:uppercase;color:var(--g500);list-style:none}
+.checks > li.help dl{margin:10px 0 0;font-size:13px;line-height:1.5;color:var(--g700)}
+.checks > li.help dt{font-weight:600;color:var(--midnight);margin-top:6px}
+.checks > li.help dd{margin:0}
 .checks .skips{margin:8px 0 0;font-size:13px;color:var(--g700);display:grid;grid-template-columns:auto 1fr;gap:2px 14px}
 .checks .skips b{font-weight:500;color:var(--midnight)}
 .side{border-left:1px solid var(--mist);display:flex;flex-direction:column}

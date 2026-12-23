@@ -153,14 +153,40 @@
           const icon = c.pass ? ICON_PASS : cls === 'some' ? ICON_SOME : ICON_FAIL;
           let extra = '';
           if (c.id === 'optouts' && !c.pass) {
-            const items = [...c.detail.channels.map(x => x.name + (x.kind === 'transactional' ? ' (transactional)' : '')), ...c.detail.messageTypes.map(x => x.name + (x.channel ? ' — ' + x.channel : ''))];
-            extra = '<ul class="list">' + items.map(i => '<li>' + esc(i) + '</li>').join('') + '</ul>';
+            const d = c.detail, tx = (x) => esc(x.name) + (x.kind === 'transactional' ? ' <em>(transactional)</em>' : '');
+            const outList = d.channels.map(tx).join(', ');
+            const inList = d.subscribedChannels.map(tx).join(', ');
+            if (d.channels.length > d.totalChannels / 2) {
+              extra = '<div class="keep"><b>Still subscribed to:</b> ' + (inList || '<em>nothing</em>') + '</div>' +
+                      '<details class="more"><summary>Show the ' + d.channels.length + ' opted-out channels</summary><div>' + outList + '</div></details>';
+            } else {
+              extra = '<div class="keep"><b>Opted out of:</b> ' + outList + '</div>';
+            }
+            if (d.messageTypes.length) {
+              const mt = d.messageTypes.map(x => esc(x.name) + (x.channel ? ' <span class="dim">(' + esc(x.channel) + ')</span>' : '')).join(', ');
+              extra += d.messageTypes.length > 6
+                ? '<details class="more"><summary>Show the ' + d.messageTypes.length + ' opted-out message types</summary><div>' + mt + '</div></details>'
+                : '<div class="keep"><b>Message types opted out:</b> ' + mt + '</div>';
+            }
           }
           if (c.id === 'skips' && !c.pass) {
             extra = '<div class="skips">' + c.detail.slice(0, 10).map(s => '<span>' + esc(fmtShort(s.when)) + '</span><span><b>' + esc(s.reason) + '</b>' + (s.campaignName ? ' · ' + esc(s.campaignName) : s.campaignId ? ' · campaign ' + esc(s.campaignId) : '') + '</span>').join('') + '</div>';
           }
           return '<li class="' + cls + '"><span>' + icon + '</span><div><div class="name">' + esc(c.label) + '</div><div class="why">' + esc(c.summary) + '</div>' + extra + '</div></li>';
         }).join('');
+    }
+
+    if (r.checks.length) {
+      const help = document.createElement('li');
+      help.className = 'help';
+      help.innerHTML = '<span></span><details><summary>What these checks mean</summary><dl>' +
+        '<dt>Suppression lists</dt><dd>A flag someone put on this person (Global Unsubscribes, fed by the M1 flag). Blocks all mail.</dd>' +
+        '<dt>Bounces</dt><dd>The mailbox rejected us. A hard bounce means the address is dead; repeated soft bounces mean it probably is. Blocks all mail unless they’ve opened or clicked in the last 6 months.</dd>' +
+        '<dt>Typo / fake domain</dt><dd>The address itself can’t deliver (gmial.com, test@…). Pattern-matched, nobody flagged it. Blocks all mail.</dd>' +
+        '<dt>Opt-outs</dt><dd>What the member chose not to receive. Only blocks those channels or message types.</dd>' +
+        '<dt>Skipped sends</dt><dd>Times Iterable decided not to send a specific message, with its reason — frequency cap, unsubscribed, bounce exclusion, duplicate.</dd>' +
+        '</dl></details>';
+      ul.appendChild(help);
     }
 
     const ol = $('.next ol', node);
