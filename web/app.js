@@ -272,7 +272,7 @@
       const src = r.meta.source || 'recent';
       $('.activity .foot', node).textContent = src === 'export'
         ? 'Full history pulled: ' + n + ' events'
-        : n + ' most recent event' + (n === 1 ? '' : 's') + ' scanned' + (n >= 200 ? ' (list-sync events fill the window; full history is pulled automatically when needed)' : '');
+        : 'Most recent ' + n + ' event' + (n === 1 ? '' : 's') + ' included';
     }
 
     $('.print-one', node).addEventListener('click', () => printOnly(node));
