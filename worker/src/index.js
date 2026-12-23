@@ -3,7 +3,7 @@
 // Secrets: ITERABLE_API_KEY (required), ACCESS_CODE (optional shared passcode).
 
 import { CONFIG } from './config.js';
-import { cleanEmail, evaluate } from './checks.js';
+import { cleanEmail, evaluate, historyLooksTruncated } from './checks.js';
 
 const ITERABLE = 'https://api.iterable.com/api';
 
@@ -61,8 +61,15 @@ async function checkOne(email, key, campaign) {
   try {
     const user = await getUser(email, key);
     if (!user) return evaluate(email, null, [], Date.now(), campaign);
-    const events = await getEvents(email, key);
-    return evaluate(email, user, events, Date.now(), campaign);
+    let events = await getEvents(email, key);
+    let source = 'recent';
+    const needBefore = campaign?.startAt ? campaign.startAt - 86400000 : null;
+    if (historyLooksTruncated(events, CONFIG.bounces.eventsToFetch, needBefore)) {
+      try { events = await exportEvents(email, key); source = 'export'; } catch (e) { source = 'recent (export failed: ' + String(e.message || e).slice(0, 80) + ')'; }
+    }
+    const r = evaluate(email, user, events, Date.now(), campaign);
+    if (r.meta) r.meta.source = source;
+    return r;
   } catch (e) {
     if (e.code === 'InvalidEmailAddressError') {
       return { email, exists: false, status: 'Invalid email', checks: [], activity: [], checkedAt: Date.now(),
@@ -89,6 +96,19 @@ async function getUser(email, key) {
   const body = await iterable('/users/getByEmail?email=' + encodeURIComponent(email), key);
   if (!body.user) return null;
   return body.user.dataFields ? { ...body.user, ...body.user.dataFields } : body.user;
+}
+
+// Full history for one user, newline-delimited JSON. Used only when the recent window looks truncated.
+async function exportEvents(email, key) {
+  const res = await fetch(ITERABLE + '/export/userEvents?email=' + encodeURIComponent(email) + '&includeCustomEvents=false', { headers: { 'Api-Key': key } });
+  const text = await res.text();
+  if (!res.ok) throw new Error('Iterable ' + res.status + ': ' + text.slice(0, 200));
+  const out = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim(); if (!t) continue;
+    try { out.push(JSON.parse(t)); } catch {}
+  }
+  return out;
 }
 
 async function getEvents(email, key) {

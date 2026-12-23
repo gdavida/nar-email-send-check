@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, cleanEmail, checkTypo } from '../src/checks.js';
+import { evaluate, cleanEmail, checkTypo, historyLooksTruncated, recentActivity } from '../src/checks.js';
 
 const NOW = Date.parse('2026-12-22T18:00:00Z');
 const d = (iso) => ({ createdAt: iso });
@@ -100,4 +100,14 @@ test('verdict: no record', () => {
 test('verdict: other campaign events ignored, eventType normalized', () => {
   const ev = [{ ...d('2026-12-10T12:01:00Z'), eventType: 'emailSend', campaignId: '555' }];
   assert.equal(evaluate('a@b.com', plain, ev, NOW, CAMP).campaign.kind, 'sent');
+});
+
+test('subscribe noise: activity hides it, truncation detected', () => {
+  const noise = Array.from({ length: 200 }, (_, i) => ({ createdAt: new Date(Date.parse('2026-12-16T18:00:00Z') - i * 3600e3).toISOString(), eventType: 'emailSubscribe' }));
+  assert.equal(recentActivity(noise).length, 0);
+  assert.equal(historyLooksTruncated(noise, 200), true);
+  const withMail = [...noise.slice(0, 199), { createdAt: '2026-12-01T00:00:00Z', eventType: 'emailSend', campaignId: 1 }];
+  assert.equal(historyLooksTruncated(withMail, 200), false);
+  assert.equal(historyLooksTruncated(withMail, 200, Date.parse('2026-08-01T00:00:00Z')), true); // campaign older than window
+  assert.equal(historyLooksTruncated(withMail.slice(0, 50), 200), false); // window not full
 });

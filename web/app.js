@@ -262,14 +262,17 @@
         return '<div><span class="' + cls + '">' + esc(label) + (a.reason && a.type !== 'emailBounce' ? ' · ' + esc(a.reason) : '') + (a.campaignName ? ' · ' + esc(a.campaignName) : '') + '</span><time>' + esc(fmtShort(a.when)) + '</time></div>';
       }).join('');
     } else {
-      ev.innerHTML = '<div><span style="color:var(--g500)">No email events on record</span></div>';
+      ev.innerHTML = '<div><span style="color:var(--g500)">No sends, bounces, opens or skips on record</span></div>';
     }
     const n = r.meta?.eventsFetched;
     if (typeof n === 'number') {
       const kinds = r.meta.eventKinds || {};
       const known = ['emailSend','emailBounce','emailOpen','emailClick','emailSendSkip','emailUnSubscribe','emailSubscribe','emailComplaint'];
       const other = Object.keys(kinds).filter(k => !known.includes(k));
-      $('.activity .foot', node).textContent = n + ' event' + (n === 1 ? '' : 's') + ' scanned' + (n >= 200 ? ' (Iterable max — older history not included)' : '') + (other.length ? ' · other kinds: ' + other.join(', ') : '');
+      const src = r.meta.source || 'recent';
+      $('.activity .foot', node).textContent = src === 'export'
+        ? 'Full history pulled: ' + n + ' events'
+        : n + ' most recent event' + (n === 1 ? '' : 's') + ' scanned' + (n >= 200 ? ' (list-sync events fill the window; full history is pulled automatically when needed)' : '');
     }
 
     $('.print-one', node).addEventListener('click', () => printOnly(node));

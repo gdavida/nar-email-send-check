@@ -135,8 +135,24 @@ export function checkSendSkips(events, now = Date.now()) {
   return { id: 'skips', label: 'Skipped sends (Iterable’s own reasons)', pass: skips.length === 0, blocks: null, summary, detail: skips.slice(0, 25) };
 }
 
+export const MAIL_EVENTS = ['emailSend', 'emailBounce', 'emailOpen', 'emailClick', 'emailSendSkip', 'emailComplaint'];
+
+// True when the fetched window is full and holds no mail activity, or doesn't reach back to `needBefore` (ms).
+export function historyLooksTruncated(rawEvents, cap, needBefore = null) {
+  const events = normalizeEvents(rawEvents);
+  if (events.length < cap) return false;
+  const hasMail = events.some(ev => MAIL_EVENTS.includes(ev.eventName));
+  if (!hasMail) return true;
+  if (needBefore) {
+    const oldest = Math.min(...events.map(ev => new Date(ev.createdAt).getTime()).filter(n => !isNaN(n)));
+    if (oldest > needBefore) return true;
+  }
+  return false;
+}
+
 export function recentActivity(events, limit = 8) {
-  const keep = new Set(['emailSend', 'emailBounce', 'emailOpen', 'emailClick', 'emailSendSkip', 'emailUnSubscribe', 'emailSubscribe', 'emailComplaint']);
+  // list subscribes are sync noise (one every sync run); unsubscribes are meaningful, so keep those
+  const keep = new Set([...MAIL_EVENTS, 'emailUnSubscribe']);
   return events
     .filter(ev => keep.has(ev.eventName))
     .map(ev => ({ when: new Date(ev.createdAt).getTime(), type: ev.eventName, campaignName: ev.campaignName || null, campaignId: ev.campaignId || null, reason: ev.reason || ev.recipientState || null }))
