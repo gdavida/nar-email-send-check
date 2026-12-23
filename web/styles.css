@@ -108,6 +108,7 @@ dialog::backdrop{background:rgba(14,32,54,.5)}
 .gate-form{padding:28px;display:flex;flex-direction:column;gap:14px}
 .gate-form h2{font:700 16px var(--brand);letter-spacing:.06em;text-transform:uppercase}
 .gate-form p{margin:0;font-size:14px;color:var(--g700)}
+.gate-err{color:var(--cardinal) !important;font-weight:500}
 
 @media (max-width:760px){
   .result-body{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--mist)}

@@ -55,11 +55,12 @@
 </main>
 
 <dialog id="gate">
-  <form method="dialog" class="gate-form">
+  <form id="gate-form" class="gate-form">
     <h2>Access code</h2>
     <p>This tool is for the NAR email team. Enter the shared access code to continue.</p>
-    <input id="gate-code" class="field" type="password" autocomplete="current-password" required>
-    <button class="btn" type="submit">Continue</button>
+    <input id="gate-code" class="field" type="password" autocomplete="current-password" aria-describedby="gate-err" required>
+    <p id="gate-err" class="gate-err" hidden>That code isn’t right. Try again.</p>
+    <button id="gate-btn" class="btn" type="submit">Continue</button>
   </form>
 </dialog>
 

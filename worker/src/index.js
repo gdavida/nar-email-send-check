@@ -15,7 +15,7 @@ export default {
       if (request.method === 'OPTIONS') return cors(new Response(null, { status: 204 }), request, env);
       if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
       if (!env.ITERABLE_API_KEY) return json({ error: 'ITERABLE_API_KEY is not set on the Worker' }, 500);
-      if (env.ACCESS_CODE && request.headers.get('x-access-code') !== env.ACCESS_CODE) {
+      if (env.ACCESS_CODE && !timingSafeEqual(request.headers.get('x-access-code') || '', env.ACCESS_CODE)) {
         return cors(json({ error: 'Access code required' }, 401), request, env);
       }
       let body;
@@ -29,6 +29,12 @@ export default {
     }
 
     if (url.pathname === '/api/health') return json({ ok: true, hasKey: Boolean(env.ITERABLE_API_KEY), gated: Boolean(env.ACCESS_CODE) });
+
+    if (url.pathname === '/api/verify') {
+      if (!env.ACCESS_CODE) return json({ ok: true });
+      const given = request.headers.get('x-access-code') || '';
+      return given && timingSafeEqual(given, env.ACCESS_CODE) ? json({ ok: true }) : json({ error: 'Wrong access code' }, 401);
+    }
 
     // Everything else: static assets from web/
     return env.ASSETS.fetch(request);
@@ -81,6 +87,13 @@ async function mapLimit(items, limit, fn) {
     while (i < items.length) { const idx = i++; out[idx] = await fn(items[idx]); }
   }));
   return out;
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
 }
 
 function json(obj, status = 200) {

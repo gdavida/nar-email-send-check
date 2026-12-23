@@ -48,16 +48,33 @@
   });
 
   // ---------- gate ----------
-  const gate = $('#gate');
+  const gate = $('#gate'), gateErr = $('#gate-err'), gateInput = $('#gate-code'), appMain = $('main');
+  gate.addEventListener('cancel', e => e.preventDefault()); // Esc doesn't dismiss
+  async function verify(code) {
+    const r = await fetch('/api/verify', { headers: code ? { 'x-access-code': code } : {} });
+    return r.ok;
+  }
   function askCode() {
+    appMain.hidden = true;
     return new Promise(resolve => {
-      gate.returnValue = '';
-      gate.showModal();
-      gate.addEventListener('close', () => {
-        accessCode = $('#gate-code').value;
-        sessionStorage.setItem('esc-code', accessCode);
-        resolve(accessCode);
-      }, { once: true });
+      gateErr.hidden = true; gateInput.value = '';
+      if (!gate.open) gate.showModal();
+      gateInput.focus();
+      const form = $('#gate-form');
+      const onSubmit = async (e) => {
+        e.preventDefault();
+        const code = gateInput.value.trim();
+        if (!code) return;
+        $('#gate-btn').disabled = true;
+        const ok = await verify(code).catch(() => false);
+        $('#gate-btn').disabled = false;
+        if (!ok) { gateErr.hidden = false; gateInput.select(); return; }
+        accessCode = code; sessionStorage.setItem('esc-code', code);
+        form.removeEventListener('submit', onSubmit);
+        gate.close(); appMain.hidden = false; $('#email').focus();
+        resolve(code);
+      };
+      form.addEventListener('submit', onSubmit);
     });
   }
 
@@ -265,6 +282,14 @@
   }
 
   // ---------- boot ----------
-  fetch('/api/health').then(r => r.json()).then(h => { if (h.gated && !accessCode) askCode(); }).catch(() => {});
-  $('#email').focus();
+  (async () => {
+    try {
+      const h = await (await fetch('/api/health')).json();
+      if (h.gated) {
+        if (accessCode && await verify(accessCode)) { $('#email').focus(); return; }
+        sessionStorage.removeItem('esc-code'); accessCode = '';
+        askCode();
+      } else $('#email').focus();
+    } catch { $('#email').focus(); }
+  })();
 })();
