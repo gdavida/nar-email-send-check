@@ -6,6 +6,15 @@ import { CHANNELS, MESSAGE_TYPES } from './ids.js';
 
 const MS_DAY = 86400000;
 
+// Iterable labels the kind of event "eventName" in some responses and "eventType" in others.
+// Normalize once so every check can rely on ev.eventName.
+export function normalizeEvents(events) {
+  return (events || []).map(ev => {
+    const name = ev.eventName || ev.eventType || ev.type || '';
+    return name === ev.eventName ? ev : { ...ev, eventName: name };
+  });
+}
+
 export function cleanEmail(v) {
   return String(v || '')
     .replace(/[\u200B-\u200D\uFEFF\u00A0\u2000-\u200A\u202F\u3000]/g, '')
@@ -138,7 +147,8 @@ export function recentActivity(events, limit = 8) {
 // ---------------------------------------------------------------------------
 // Assemble one result
 // ---------------------------------------------------------------------------
-export function evaluate(email, user, events, now = Date.now()) {
+export function evaluate(email, user, rawEvents, now = Date.now()) {
+  const events = normalizeEvents(rawEvents);
   if (!user) {
     return {
       email, exists: false, status: 'Not in Iterable', checks: [],
@@ -170,8 +180,15 @@ export function evaluate(email, user, events, now = Date.now()) {
     email, exists: true, status, checks, nextSteps,
     profile: { userId: user.userId || null, signupDate: user.signupDate || null, profileUpdatedAt: user.profileUpdatedAt || null, emailListCount: (user.emailListIds || []).length },
     activity: recentActivity(events),
+    meta: { eventsFetched: events.length, eventKinds: countKinds(events) },
     checkedAt: now,
   };
+}
+
+function countKinds(events) {
+  const out = {};
+  for (const ev of events) { const k = ev.eventName || '(unnamed)'; out[k] = (out[k] || 0) + 1; }
+  return out;
 }
 
 export function fmt(ms) {

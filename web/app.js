@@ -178,6 +178,13 @@
     } else {
       ev.innerHTML = '<div><span style="color:var(--g500)">No email events on record</span></div>';
     }
+    const n = r.meta?.eventsFetched;
+    if (typeof n === 'number') {
+      const kinds = r.meta.eventKinds || {};
+      const known = ['emailSend','emailBounce','emailOpen','emailClick','emailSendSkip','emailUnSubscribe','emailSubscribe','emailComplaint'];
+      const other = Object.keys(kinds).filter(k => !known.includes(k));
+      $('.activity .foot', node).textContent = n + ' event' + (n === 1 ? '' : 's') + ' scanned' + (n >= 200 ? ' (Iterable max — older history not included)' : '') + (other.length ? ' · other kinds: ' + other.join(', ') : '');
+    }
 
     $('.print-one', node).addEventListener('click', () => printOnly(node));
     $('.csv-one', node).addEventListener('click', () => downloadCsv([r]));
