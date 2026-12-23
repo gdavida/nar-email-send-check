@@ -52,8 +52,11 @@ export default {
       return given && timingSafeEqual(given, env.ACCESS_CODE) ? json({ ok: true }) : json({ error: 'Wrong access code' }, 401);
     }
 
-    // Everything else: static assets from web/
-    return env.ASSETS.fetch(request);
+    // Everything else: static assets from web/, served no-cache so updates land immediately
+    const res = await env.ASSETS.fetch(request);
+    const out = new Response(res.body, res);
+    out.headers.set('cache-control', 'no-cache, must-revalidate');
+    return out;
   },
 };
 

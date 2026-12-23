@@ -266,9 +266,6 @@
     }
     const n = r.meta?.eventsFetched;
     if (typeof n === 'number') {
-      const kinds = r.meta.eventKinds || {};
-      const known = ['emailSend','emailBounce','emailOpen','emailClick','emailSendSkip','emailUnSubscribe','emailSubscribe','emailComplaint'];
-      const other = Object.keys(kinds).filter(k => !known.includes(k));
       const src = r.meta.source || 'recent';
       $('.activity .foot', node).textContent = src === 'export'
         ? 'Full history pulled: ' + n + ' events'
