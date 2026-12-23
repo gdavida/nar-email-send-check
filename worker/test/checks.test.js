@@ -69,3 +69,35 @@ test('partial opt-outs + frequency cap skip', () => {
   assert.match(s.summary, /frequency cap hit 1 time/);
   assert.equal(s.detail.length, 2);
 });
+
+// ---- campaign verdicts ----
+const CAMP = { id: 555, name: 'Daily News 12/10', messageTypeId: 78210, startAt: Date.parse('2026-12-10T12:00:00Z') };
+const plain = { emailListIds: [], unsubscribedChannelIds: [], unsubscribedMessageTypeIds: [] };
+
+test('verdict: sent + bounced', () => {
+  const ev = [{ ...d('2026-12-10T12:01:00Z'), eventName: 'emailSend', campaignId: 555 }, { ...d('2026-12-10T12:02:00Z'), eventName: 'emailBounce', campaignId: 555, recipientState: 'HardBounce' }];
+  const r = evaluate('a@b.com', plain, ev, NOW, CAMP);
+  assert.equal(r.campaign.kind, 'bounced'); assert.equal(r.campaign.channel, 'Informative & Newsletters');
+});
+test('verdict: sent + opened', () => {
+  const ev = [{ ...d('2026-12-10T12:01:00Z'), eventName: 'emailSend', campaignId: 555 }, { ...d('2026-12-10T13:00:00Z'), eventName: 'emailOpen', campaignId: 555 }];
+  assert.equal(evaluate('a@b.com', plain, ev, NOW, CAMP).campaign.kind, 'delivered');
+});
+test('verdict: skipped for frequency cap', () => {
+  const ev = [{ ...d('2026-12-10T12:01:00Z'), eventName: 'emailSendSkip', campaignId: 555, reason: 'FrequencyCapExceeded' }];
+  const r = evaluate('a@b.com', plain, ev, NOW, CAMP);
+  assert.equal(r.campaign.kind, 'skipped'); assert.match(r.campaign.detail, /frequency cap/);
+});
+test('verdict: opted out of message type, no events', () => {
+  const u = { ...plain, unsubscribedMessageTypeIds: [78210] };
+  const r = evaluate('a@b.com', u, [], NOW, CAMP);
+  assert.equal(r.campaign.kind, 'optout'); assert.match(r.campaign.detail, /Daily News/);
+});
+test('verdict: no record', () => {
+  const r = evaluate('a@b.com', plain, [{ ...d('2026-12-01T00:00:00Z'), eventName: 'emailSend', campaignId: 1 }], NOW, CAMP);
+  assert.equal(r.campaign.kind, 'notsent');
+});
+test('verdict: other campaign events ignored, eventType normalized', () => {
+  const ev = [{ ...d('2026-12-10T12:01:00Z'), eventType: 'emailSend', campaignId: '555' }];
+  assert.equal(evaluate('a@b.com', plain, ev, NOW, CAMP).campaign.kind, 'sent');
+});

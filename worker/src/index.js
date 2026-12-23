@@ -24,8 +24,24 @@ export default {
       const emails = [...new Set(raw.map(cleanEmail).filter(Boolean))].slice(0, CONFIG.maxEmailsPerRequest);
       if (!emails.length) return json({ error: 'No emails given' }, 400);
 
-      const results = await mapLimit(emails, CONFIG.concurrency, e => checkOne(e, env.ITERABLE_API_KEY));
-      return cors(json({ results, checkedAt: Date.now(), count: results.length }), request, env);
+      let campaign = null;
+      if (body.campaignId) {
+        try { campaign = await getCampaign(Number(body.campaignId), env.ITERABLE_API_KEY); }
+        catch (e) { return cors(json({ error: 'Couldn’t load campaign ' + body.campaignId + ': ' + String(e.message || e) }, 502), request, env); }
+      }
+      const results = await mapLimit(emails, CONFIG.concurrency, e => checkOne(e, env.ITERABLE_API_KEY, campaign));
+      return cors(json({ results, checkedAt: Date.now(), count: results.length, campaign: campaign && { id: campaign.id, name: campaign.name, startAt: campaign.startAt } }), request, env);
+    }
+
+    if (url.pathname === '/api/campaigns') {
+      if (env.ACCESS_CODE && !timingSafeEqual(request.headers.get('x-access-code') || '', env.ACCESS_CODE)) return json({ error: 'Access code required' }, 401);
+      if (!env.ITERABLE_API_KEY) return json({ error: 'ITERABLE_API_KEY is not set on the Worker' }, 500);
+      try {
+        const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+        const all = await listCampaigns(env.ITERABLE_API_KEY);
+        const hits = (q ? all.filter(c => (c.name || '').toLowerCase().includes(q) || String(c.id) === q) : all).slice(0, 25);
+        return json({ campaigns: hits, total: all.length });
+      } catch (e) { return json({ error: String(e.message || e) }, 502); }
     }
 
     if (url.pathname === '/api/health') return json({ ok: true, hasKey: Boolean(env.ITERABLE_API_KEY), gated: Boolean(env.ACCESS_CODE) });
@@ -41,12 +57,12 @@ export default {
   },
 };
 
-async function checkOne(email, key) {
+async function checkOne(email, key, campaign) {
   try {
     const user = await getUser(email, key);
-    if (!user) return evaluate(email, null, []);
+    if (!user) return evaluate(email, null, [], Date.now(), campaign);
     const events = await getEvents(email, key);
-    return evaluate(email, user, events);
+    return evaluate(email, user, events, Date.now(), campaign);
   } catch (e) {
     if (e.code === 'InvalidEmailAddressError') {
       return { email, exists: false, status: 'Invalid email', checks: [], activity: [], checkedAt: Date.now(),
@@ -78,6 +94,35 @@ async function getUser(email, key) {
 async function getEvents(email, key) {
   const body = await iterable('/events/' + encodeURIComponent(email) + '?limit=' + CONFIG.bounces.eventsToFetch, key);
   return body.events || [];
+}
+
+// ---- campaigns (cached in the isolate for 10 minutes) ----
+let campaignCache = { at: 0, list: [] };
+const CAMPAIGN_TTL = 10 * 60 * 1000;
+const CAMPAIGN_PAGES = 5; // 5 × 100 = the 500 most recent campaigns
+
+async function listCampaigns(key) {
+  if (Date.now() - campaignCache.at < CAMPAIGN_TTL && campaignCache.list.length) return campaignCache.list;
+  const out = [];
+  for (let page = 1; page <= CAMPAIGN_PAGES; page++) {
+    const body = await iterable('/campaigns?page=' + page + '&pageSize=100&sort=-startAt', key);
+    const items = body.campaigns || [];
+    for (const c of items) out.push(slimCampaign(c));
+    if (items.length < 100) break;
+  }
+  campaignCache = { at: Date.now(), list: out };
+  return out;
+}
+
+async function getCampaign(id, key) {
+  const cached = campaignCache.list.find(c => c.id === id);
+  if (cached) return cached;
+  const body = await iterable('/campaigns/' + id, key);
+  return slimCampaign(body.campaign || body);
+}
+
+function slimCampaign(c) {
+  return { id: c.id, name: c.name, messageTypeId: c.messageTypeId || null, startAt: c.startAt || null, campaignState: c.campaignState || null, type: c.type || null, templateId: c.templateId || null };
 }
 
 async function mapLimit(items, limit, fn) {

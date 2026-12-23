@@ -146,15 +146,101 @@ export function recentActivity(events, limit = 8) {
 }
 
 // ---------------------------------------------------------------------------
+// "I didn't get XYZ email": what happened to one campaign for this profile
+// campaign = { id, name, messageTypeId, startAt, campaignState, type }
+// ---------------------------------------------------------------------------
+const SKIP_REASONS = {
+  FrequencyCapExceeded: 'hit the frequency cap for this message type',
+  FrequencyCap: 'hit the frequency cap for this message type',
+  DuplicateMarketingMessage: 'already received this marketing message',
+  Unsubscribed: 'unsubscribed',
+  UnsubscribedChannel: 'unsubscribed from the channel',
+  MessageTypeUnsubscribed: 'unsubscribed from the message type',
+  ListNotSubscribed: 'not subscribed to the send list',
+  EmailBounceExclusion: 'excluded because the address bounced',
+  Suppressed: 'on a suppression list',
+  SuppressedByList: 'on a suppression list',
+  InvalidEmail: 'invalid email address',
+  MissingEmail: 'profile has no email',
+  SendTimeLimit: 'outside the allowed send window',
+};
+
+export function campaignVerdict(campaign, user, events, blocksAll, now = Date.now()) {
+  if (!campaign) return null;
+  const cid = Number(campaign.id);
+  const mt = MESSAGE_TYPES[campaign.messageTypeId];
+  const channelId = mt?.channel ?? null;
+  const channel = channelId != null ? CHANNELS[channelId] : null;
+  const info = {
+    id: cid, name: campaign.name || ('Campaign ' + cid),
+    startAt: campaign.startAt || null, state: campaign.campaignState || null, type: campaign.type || null,
+    messageTypeId: campaign.messageTypeId || null, messageType: mt?.name || null,
+    channelId, channel: channel?.name || null, channelKind: channel?.kind || null,
+  };
+  const mine = events.filter(ev => Number(ev.campaignId) === cid).map(ev => ({ ...ev, when: new Date(ev.createdAt).getTime() }));
+  const by = (n) => mine.filter(ev => ev.eventName === n).sort((a, b) => b.when - a.when);
+  const send = by('emailSend')[0], bounce = by('emailBounce')[0], skip = by('emailSendSkip')[0];
+  const open = by('emailOpen')[0], click = by('emailClick')[0], complaint = by('emailComplaint')[0];
+  const optedOutChannel = channelId != null && (user.unsubscribedChannelIds || []).map(Number).includes(channelId);
+  const optedOutType = campaign.messageTypeId && (user.unsubscribedMessageTypeIds || []).map(Number).includes(Number(campaign.messageTypeId));
+
+  let kind, headline, detail;
+  if (send && bounce) {
+    kind = 'bounced';
+    headline = 'Sent ' + fmtLong(send.when) + ', then bounced';
+    detail = 'The mailbox rejected it (' + (bounce.recipientState || 'bounce') + '). It never reached the inbox.';
+  } else if (send && (open || click)) {
+    kind = 'delivered';
+    headline = 'Sent ' + fmtLong(send.when) + ' and ' + (click ? 'clicked ' + fmtLong(click.when) : 'opened ' + fmtLong(open.when));
+    detail = 'It arrived and the member interacted with it. If they say they didn’t see it, it may have been filed or deleted on their side.';
+  } else if (send) {
+    kind = 'sent';
+    headline = 'Sent ' + fmtLong(send.when) + ', no bounce recorded';
+    detail = 'Iterable handed it to the mailbox provider and nothing came back. Most likely it’s in spam or junk, or was filtered by the member’s mail system.' + (complaint ? ' Note: a spam complaint is on record for this campaign.' : '');
+  } else if (skip) {
+    kind = 'skipped';
+    const r = skip.reason || skip.skipReason || 'Unknown';
+    headline = 'Not sent — Iterable skipped it on ' + fmtLong(skip.when);
+    detail = 'Reason: ' + r + (SKIP_REASONS[r] ? ' (' + SKIP_REASONS[r] + ')' : '') + '.';
+  } else if (optedOutType || optedOutChannel) {
+    kind = 'optout';
+    headline = 'Not sent — the member is opted out of this message';
+    detail = (optedOutType
+      ? 'They’re unsubscribed from the "' + info.messageType + '" message type, which this campaign uses.'
+      : 'They’re unsubscribed from the "' + info.channel + '" channel, which this campaign uses.')
+      + (blocksAll ? ' The profile is also suppressed (see the failing check below), so nothing would send even if they re-subscribed.' : '');
+  } else if (blocksAll) {
+    kind = 'suppressed';
+    headline = 'Not sent — this profile is suppressed';
+    detail = 'See the failing check below. Nothing goes to this address until it’s cleared.';
+  } else if (info.startAt && info.startAt > now) {
+    kind = 'future';
+    headline = 'This campaign hasn’t sent yet';
+    detail = 'Scheduled for ' + fmtLong(info.startAt) + '.';
+  } else {
+    kind = 'notsent';
+    headline = 'No record of this campaign for this profile';
+    detail = 'They weren’t in the send audience' + (events.length >= 200 ? ', or the send is older than the ' + events.length + ' events we can see' : '') + '. Check the campaign’s send list and any segmentation that may have excluded them.';
+  }
+  return { ...info, kind, headline, detail, events: mine.map(ev => ({ type: ev.eventName, when: ev.when, reason: ev.reason || ev.recipientState || null })).sort((a, b) => a.when - b.when) };
+}
+
+function fmtLong(ms) {
+  const d = new Date(ms);
+  return d.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT';
+}
+
+// ---------------------------------------------------------------------------
 // Assemble one result
 // ---------------------------------------------------------------------------
-export function evaluate(email, user, rawEvents, now = Date.now()) {
+export function evaluate(email, user, rawEvents, now = Date.now(), campaign = null) {
   const events = normalizeEvents(rawEvents);
   if (!user) {
     return {
       email, exists: false, status: 'Not in Iterable', checks: [],
       nextSteps: ['Confirm the spelling with the member', 'Check M1 for an alternate email on the record', 'Search Iterable by name or NRDS ID'],
       activity: [], checkedAt: now,
+      campaign: campaign ? { id: Number(campaign.id), name: campaign.name, kind: 'noprofile', headline: 'Not sent — no profile for this address', detail: 'Iterable has never seen this email, so nothing was ever sent to it.' } : null,
     };
   }
   const checks = [
@@ -177,8 +263,17 @@ export function evaluate(email, user, rawEvents, now = Date.now()) {
     status = 'No suppression found';
     nextSteps = ['Open send and delivery events on the profile in Iterable', 'Confirm the campaign actually sent to this profile', 'Ask the member to check spam and junk'];
   }
+  const verdict = campaignVerdict(campaign, user, events, blocksAll, now);
+  if (verdict) {
+    if (verdict.kind === 'bounced') nextSteps = ['Confirm the address with the member — a hard bounce usually means it no longer exists', 'If it’s valid, clear the bounce suppression on the profile and resend', 'Otherwise update the email in M1'];
+    else if (verdict.kind === 'delivered') nextSteps = ['Ask the member to search their mailbox for the subject line', 'Check whether a rule or filter moved it', 'Resend only if they still can’t find it'];
+    else if (verdict.kind === 'sent') nextSteps = ['Ask the member to check spam/junk and search for the subject line', 'If it isn’t there, their mail system may have filtered it — ask them to safelist the sending domain', 'Resend once they’ve done that'];
+    else if (verdict.kind === 'skipped') nextSteps = /frequency/i.test(verdict.detail) ? ['This is the frequency cap working as designed', 'If they must get it, resend as a transactional or exempt message type', 'Or wait for the cap window to pass'] : ['Fix the cause named in the skip reason', 'Then resend to this profile'];
+    else if (verdict.kind === 'optout') nextSteps = ['The member opted out — re-subscribe only with their explicit OK', 'If they want it, re-subscribe the channel or message type on the profile', 'Then resend'];
+    else if (verdict.kind === 'notsent') nextSteps = ['Open the campaign in Iterable and check its send list and segmentation', 'Confirm the profile met the audience criteria at send time', 'If it should have gone, send it to this profile directly'];
+  }
   return {
-    email, exists: true, status, checks, nextSteps,
+    email, exists: true, status, checks, nextSteps, campaign: verdict,
     profile: { userId: user.userId || null, signupDate: user.signupDate || null, profileUpdatedAt: user.profileUpdatedAt || null, emailListCount: (user.emailListIds || []).length },
     activity: recentActivity(events),
     meta: { eventsFetched: events.length, eventKinds: countKinds(events) },

@@ -74,6 +74,8 @@ table.t{width:100%;border-collapse:separate;border-spacing:0;font-size:14px}
 .chip[data-s="Partial opt-outs"]{background:var(--light-blue);color:var(--midnight)}
 .chip[data-s="Not in Iterable"]{background:var(--canary);color:var(--midnight)}
 .chip[data-s="Invalid email"],.chip[data-s="Error"]{background:var(--midnight);color:#fff}
+.chip[data-s="Delivered"]{background:#9BD3C7;color:var(--midnight)}
+.chip[data-s="Sent"]{background:#F5D77A;color:var(--midnight)}
 .result-head{padding:22px 28px;border-bottom:1px solid var(--mist);display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .result .email{font:700 19px var(--brand);word-break:break-all}
 .result .sub{font-size:13px;color:var(--g500);margin-top:4px}
@@ -128,3 +130,34 @@ dialog::backdrop{background:rgba(14,32,54,.5)}
   .result-body{grid-template-columns:1fr}.side{border-left:0;border-top:1px solid var(--mist)}
   .checks .list{columns:1}.top{padding:12px 20px}.input-card{padding:4px 18px 20px}
 }
+
+/* Campaign picker */
+.campaign-row{display:flex;flex-direction:column;gap:8px;padding-top:8px;border-top:1px solid var(--mist)}
+.campaign-row .opt{font-weight:500;color:var(--g500);text-transform:none;letter-spacing:0;margin-left:6px}
+.picker{position:relative;display:flex}
+.picker .field{flex:1 1 auto;padding-right:40px}
+.picker .clear{position:absolute;right:6px;top:6px;width:36px;height:36px;border:0;background:none;font-size:22px;color:var(--g500);cursor:pointer;border-radius:4px}
+.picker .clear:hover{background:var(--mist)}
+.picker ul{position:absolute;z-index:5;left:0;right:0;top:52px;margin:0;padding:6px 0;list-style:none;background:#fff;border:1px solid var(--g100);border-radius:6px;box-shadow:0 10px 24px rgba(14,32,54,.12);max-height:320px;overflow:auto}
+.picker li{padding:9px 14px;cursor:pointer;display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.picker li[aria-selected="true"],.picker li:hover{background:var(--paper)}
+.picker li .n{font-weight:500;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker li .m{color:var(--g500);font-size:12px;white-space:nowrap}
+.picker li.empty{color:var(--g500);cursor:default}
+.field.has-campaign{border-color:var(--blue);background:#F3F8FC;font-weight:500}
+
+/* Verdict */
+.verdict{display:grid;grid-template-columns:120px 1fr;border-bottom:1px solid var(--mist)}
+.v-kind{display:flex;align-items:center;justify-content:center;font:700 12px var(--brand);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:16px 12px;color:#fff;background:var(--g700)}
+.verdict[data-kind="bounced"] .v-kind,.verdict[data-kind="suppressed"] .v-kind,.verdict[data-kind="noprofile"] .v-kind{background:var(--cardinal)}
+.verdict[data-kind="skipped"] .v-kind,.verdict[data-kind="optout"] .v-kind{background:var(--cobalt)}
+.verdict[data-kind="delivered"] .v-kind{background:var(--teal)}
+.verdict[data-kind="sent"] .v-kind{background:#B8860B}
+.verdict[data-kind="notsent"] .v-kind,.verdict[data-kind="future"] .v-kind{background:var(--g700)}
+.v-body{padding:18px 28px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.v-head{font:700 18px var(--brand);color:var(--midnight)}
+.v-detail{font-size:14px;line-height:1.55;color:var(--g700)}
+.v-camp{font-size:12px;color:var(--g500);margin-top:4px}
+.v-camp b{font-weight:600;color:var(--g700)}
+.hl{background:#FFF3C4;border-radius:3px;padding:0 3px}
+@media (max-width:760px){.verdict{grid-template-columns:1fr}.v-kind{padding:10px}}

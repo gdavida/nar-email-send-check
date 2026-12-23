@@ -47,6 +47,16 @@
       </div>
     </form>
 
+    <div class="campaign-row">
+      <label for="campaign">Which email didn’t they get? <span class="opt">optional</span></label>
+      <div class="picker">
+        <input id="campaign" class="field" type="text" autocomplete="off" spellcheck="false" placeholder="Start typing a campaign name or ID…" role="combobox" aria-expanded="false" aria-controls="campaign-list" aria-autocomplete="list">
+        <button id="campaign-clear" class="clear" type="button" aria-label="Clear campaign" hidden>×</button>
+        <ul id="campaign-list" role="listbox" hidden></ul>
+      </div>
+      <p class="hint" id="campaign-hint">With a campaign chosen, the result leads with what happened to that exact send. Without one, it reports everything that could block mail to this address.</p>
+    </div>
+
     <p class="hint">Looks the profile up in Iterable and checks suppression lists, hard and rolling soft bounces, typo domains, channel and message type opt-outs, and Iterable’s own skipped-send reasons (including frequency caps). Nothing is stored — print or download the result if you need to keep it.</p>
   </section>
 
@@ -79,6 +89,14 @@
         </div>
       </div>
     </header>
+    <div class="verdict" hidden>
+      <div class="v-kind"></div>
+      <div class="v-body">
+        <div class="v-head"></div>
+        <div class="v-detail"></div>
+        <div class="v-camp"></div>
+      </div>
+    </div>
     <div class="result-body">
       <ul class="checks"></ul>
       <aside class="side">

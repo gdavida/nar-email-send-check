@@ -5,6 +5,7 @@
   const ITERABLE_PROFILE = 'https://app.iterable.com/users/profiles?email=';
 
   let lastResults = [];
+  let selectedCampaign = null; // { id, name, startAt }
   let accessCode = sessionStorage.getItem('esc-code') || '';
 
   // ---------- tabs ----------
@@ -80,12 +81,56 @@
     });
   }
 
+  // ---------- campaign picker ----------
+  const campIn = $('#campaign'), campList = $('#campaign-list'), campClear = $('#campaign-clear');
+  let campTimer = null, campItems = [], campIdx = -1;
+  const fmtCamp = (c) => (c.startAt ? new Date(c.startAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'not scheduled') + (c.campaignState ? ' · ' + c.campaignState : '');
+  function closeCamp() { campList.hidden = true; campIn.setAttribute('aria-expanded', 'false'); campIdx = -1; }
+  function setCampaign(c) {
+    selectedCampaign = c ? { id: c.id, name: c.name, startAt: c.startAt } : null;
+    campIn.value = c ? c.name + '  (#' + c.id + ')' : '';
+    campIn.classList.toggle('has-campaign', !!c);
+    campClear.hidden = !c;
+    closeCamp();
+  }
+  async function searchCamp(q) {
+    try {
+      const r = await fetch('/api/campaigns?q=' + encodeURIComponent(q), { headers: authHeaders() });
+      if (r.status === 401) { await askCode(); return searchCamp(q); }
+      const j = await r.json();
+      campItems = j.campaigns || [];
+      campList.innerHTML = campItems.length
+        ? campItems.map((c, i) => '<li role="option" data-i="' + i + '" aria-selected="false"><span class="n">' + esc(c.name) + '</span><span class="m">' + esc(fmtCamp(c)) + ' · #' + c.id + '</span></li>').join('')
+        : '<li class="empty">No campaigns match “' + esc(q) + '” in the 500 most recent</li>';
+      campList.hidden = false; campIn.setAttribute('aria-expanded', 'true'); campIdx = -1;
+    } catch (e) { campList.innerHTML = '<li class="empty">Couldn’t load campaigns: ' + esc(e.message) + '</li>'; campList.hidden = false; }
+  }
+  campIn.addEventListener('input', () => {
+    if (selectedCampaign) { selectedCampaign = null; campIn.classList.remove('has-campaign'); campClear.hidden = true; }
+    clearTimeout(campTimer);
+    const q = campIn.value.trim();
+    if (q.length < 2) { closeCamp(); return; }
+    campTimer = setTimeout(() => searchCamp(q), 220);
+  });
+  campIn.addEventListener('focus', () => { if (!selectedCampaign && campIn.value.trim().length >= 2 && campItems.length) { campList.hidden = false; } });
+  campIn.addEventListener('keydown', (e) => {
+    if (campList.hidden) return;
+    const opts = $$('li[role=option]', campList);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); campIdx = (campIdx + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; opts.forEach((o, i) => o.setAttribute('aria-selected', i === campIdx)); opts[campIdx]?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter' && campIdx >= 0) { e.preventDefault(); setCampaign(campItems[campIdx]); }
+    else if (e.key === 'Escape') closeCamp();
+  });
+  campList.addEventListener('mousedown', (e) => { const li = e.target.closest('li[role=option]'); if (li) { e.preventDefault(); setCampaign(campItems[+li.dataset.i]); } });
+  campClear.addEventListener('click', () => { setCampaign(null); campIn.focus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.picker')) closeCamp(); });
+
   // ---------- API ----------
+  const authHeaders = () => accessCode ? { 'x-access-code': accessCode } : {};
   async function api(emails) {
     const res = await fetch('/api/check', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(accessCode ? { 'x-access-code': accessCode } : {}) },
-      body: JSON.stringify({ emails }),
+      headers: { 'content-type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ emails, campaignId: selectedCampaign ? selectedCampaign.id : undefined }),
     });
     if (res.status === 401) { await askCode(); return api(emails); }
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || ('HTTP ' + res.status));
@@ -125,6 +170,7 @@
   const ICON_SOME = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#004282" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Partial"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>';
 
   function reasonLine(r) {
+    if (r.campaign) return r.campaign.headline + (r.campaign.kind === 'skipped' || r.campaign.kind === 'optout' ? ' — ' + r.campaign.detail : '');
     if (r.status === 'Not in Iterable') return 'No profile for this address';
     if (r.status === 'Invalid email') return 'Address failed Iterable’s format check';
     if (r.status === 'Error') return r.error || 'Lookup failed';
@@ -143,6 +189,18 @@
     $('.sub', node).textContent = (r.exists ? 'Profile exists' : r.status === 'Error' ? 'Lookup failed' : 'No profile') + ' · Checked ' + fmtDate(r.checkedAt, true) + (r.profile?.signupDate ? ' · Signed up ' + fmtDate(Date.parse(r.profile.signupDate)) : '');
     const chip = $('.chip', node); chip.textContent = r.status; chip.dataset.s = r.status;
 
+    if (r.campaign) {
+      const v = $('.verdict', node); v.hidden = false; v.dataset.kind = r.campaign.kind;
+      $('.v-kind', v).textContent = ({ bounced: 'Bounced', delivered: 'Delivered', sent: 'Sent · no bounce', skipped: 'Skipped', optout: 'Opted out', suppressed: 'Suppressed', notsent: 'Not sent', future: 'Not yet sent', noprofile: 'No profile' })[r.campaign.kind] || r.campaign.kind;
+      $('.v-head', v).textContent = r.campaign.headline;
+      $('.v-detail', v).textContent = r.campaign.detail;
+      const bits = ['<b>' + esc(r.campaign.name) + '</b> · #' + r.campaign.id];
+      if (r.campaign.messageType) bits.push('message type <b>' + esc(r.campaign.messageType) + '</b>');
+      if (r.campaign.channel) bits.push('channel <b>' + esc(r.campaign.channel) + '</b>' + (r.campaign.channelKind === 'transactional' ? ' (transactional)' : ''));
+      if (r.campaign.startAt) bits.push('sent ' + esc(fmtDate(r.campaign.startAt, true)));
+      $('.v-camp', v).innerHTML = bits.join(' · ');
+    }
+
     const ul = $('.checks', node);
     if (!r.checks.length) {
       ul.innerHTML = '<li><span>' + ICON_FAIL + '</span><div><div class="name">' + esc(r.status) + '</div><div class="why">' + esc(reasonLine(r)) + '</div></div></li>';
@@ -153,17 +211,19 @@
           const icon = c.pass ? ICON_PASS : cls === 'some' ? ICON_SOME : ICON_FAIL;
           let extra = '';
           if (c.id === 'optouts' && !c.pass) {
-            const d = c.detail, tx = (x) => esc(x.name) + (x.kind === 'transactional' ? ' <em>(transactional)</em>' : '');
+            const d = c.detail, relC = r.campaign?.channelId, relT = r.campaign?.messageTypeId;
+            const tx = (x) => (x.id === relC ? '<span class="hl">' : '') + esc(x.name) + (x.kind === 'transactional' ? ' <em>(transactional)</em>' : '') + (x.id === relC ? ' ← this campaign</span>' : '');
             const outList = d.channels.map(tx).join(', ');
             const inList = d.subscribedChannels.map(tx).join(', ');
             if (d.channels.length > d.totalChannels / 2) {
+              const relIn = relC != null && d.channels.some(x => x.id === relC);
               extra = '<div class="keep"><b>Still subscribed to:</b> ' + (inList || '<em>nothing</em>') + '</div>' +
-                      '<details class="more"><summary>Show the ' + d.channels.length + ' opted-out channels</summary><div>' + outList + '</div></details>';
+                      '<details class="more"' + (relIn ? ' open' : '') + '><summary>' + (relIn ? 'The ' : 'Show the ') + d.channels.length + ' opted-out channels' + (relIn ? ' (includes this campaign’s)' : '') + '</summary><div>' + outList + '</div></details>';
             } else {
               extra = '<div class="keep"><b>Opted out of:</b> ' + outList + '</div>';
             }
             if (d.messageTypes.length) {
-              const mt = d.messageTypes.map(x => esc(x.name) + (x.channel ? ' <span class="dim">(' + esc(x.channel) + ')</span>' : '')).join(', ');
+              const mt = d.messageTypes.map(x => (x.id === relT ? '<span class="hl">' : '') + esc(x.name) + (x.channel ? ' <span class="dim">(' + esc(x.channel) + ')</span>' : '') + (x.id === relT ? ' ← this campaign</span>' : '')).join(', ');
               extra += d.messageTypes.length > 6
                 ? '<details class="more"><summary>Show the ' + d.messageTypes.length + ' opted-out message types</summary><div>' + mt + '</div></details>'
                 : '<div class="keep"><b>Message types opted out:</b> ' + mt + '</div>';
@@ -219,18 +279,22 @@
 
   function renderBatch(results, secs) {
     const wrap = document.createElement('section');
-    const count = (s) => results.filter(r => r.status === s).length;
+    const byCampaign = results.some(r => r.campaign);
+    const KINDS = { bounced: ['Bounced', 'var(--apricot)'], skipped: ['Skipped by Iterable', 'var(--light-blue)'], optout: ['Opted out', 'var(--light-blue)'], suppressed: ['Suppressed', 'var(--apricot)'], sent: ['Sent, no bounce', '#F5D77A'], delivered: ['Delivered', '#9BD3C7'], notsent: ['Not in send', 'var(--g300)'], future: ['Not yet sent', 'var(--g300)'], noprofile: ['Not in Iterable', 'var(--canary)'] };
+    const count = (s) => byCampaign ? results.filter(r => r.campaign?.kind === s).length : results.filter(r => r.status === s).length;
     const errored = results.filter(r => r.status === 'Invalid email' || r.status === 'Error').length;
     const when = fmtDate(Date.now(), true);
     wrap.innerHTML =
       '<div class="summary">' +
-        '<div class="summary-head"><h2 data-when="' + esc(when) + '">Results · ' + results.length + ' checked in ' + secs.toFixed(1) + 's</h2>' +
+        '<div class="summary-head"><h2 data-when="' + esc(when) + '">Results · ' + results.length + ' checked in ' + secs.toFixed(1) + 's' + (selectedCampaign ? ' · ' + esc(selectedCampaign.name) : '') + '</h2>' +
         '<div class="pills" role="group" aria-label="Filter results"></div></div>' +
         '<div class="stats">' +
-          stat('Suppressed', count('Suppressed'), 'var(--apricot)') +
-          stat('Partial opt-outs', count('Partial opt-outs'), 'var(--light-blue)') +
-          stat('No suppression found', count('No suppression found'), 'var(--g300)') +
-          stat('Not in Iterable', count('Not in Iterable'), 'var(--canary)') +
+          (byCampaign
+            ? Object.keys(KINDS).filter(k => count(k)).map(k => stat(KINDS[k][0], count(k), KINDS[k][1])).join('')
+            : stat('Suppressed', count('Suppressed'), 'var(--apricot)') +
+              stat('Partial opt-outs', count('Partial opt-outs'), 'var(--light-blue)') +
+              stat('No suppression found', count('No suppression found'), 'var(--g300)') +
+              stat('Not in Iterable', count('Not in Iterable'), 'var(--canary)')) +
           stat('Invalid or errored', errored, 'var(--midnight)') +
         '</div></div>' +
       '<div class="card"><div class="table-wrap"><table class="t"><thead><tr><th style="width:4%"></th><th style="width:30%">Email</th><th style="width:18%">Status</th><th>Reason</th></tr></thead><tbody></tbody></table></div>' +
@@ -239,8 +303,11 @@
     const tbody = $('tbody', wrap);
     results.forEach((r, i) => {
       const tr = document.createElement('tr');
-      tr.className = 'rowbtn'; tr.dataset.status = r.status; tr.setAttribute('aria-expanded', 'false'); tr.tabIndex = 0;
-      tr.innerHTML = '<td><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="#3D4855" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></td><td style="font-weight:500">' + esc(r.email) + '</td><td><span class="chip" data-s="' + esc(r.status) + '">' + esc(r.status) + '</span></td><td>' + esc(reasonLine(r)) + '</td>';
+      const key = byCampaign ? (r.campaign?.kind || r.status) : r.status;
+      const chipLabel = byCampaign && r.campaign ? (KINDS[r.campaign.kind]?.[0] || r.campaign.kind) : r.status;
+      const chipKind = byCampaign && r.campaign ? ({ bounced: 'Suppressed', suppressed: 'Suppressed', skipped: 'Partial opt-outs', optout: 'Partial opt-outs', noprofile: 'Not in Iterable', delivered: 'Delivered', sent: 'Sent' })[r.campaign.kind] || '' : r.status;
+      tr.className = 'rowbtn'; tr.dataset.status = key; tr.setAttribute('aria-expanded', 'false'); tr.tabIndex = 0;
+      tr.innerHTML = '<td><svg class="caret" viewBox="0 0 24 24" fill="none" stroke="#3D4855" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></td><td style="font-weight:500">' + esc(r.email) + '</td><td><span class="chip" data-s="' + esc(chipKind) + '">' + esc(chipLabel) + '</span></td><td>' + esc(reasonLine(r)) + '</td>';
       const ex = document.createElement('tr'); ex.className = 'expand'; ex.hidden = true; ex.dataset.status = r.status;
       const td = document.createElement('td'); td.colSpan = 4; ex.appendChild(td);
       const toggle = () => { const open = tr.getAttribute('aria-expanded') === 'true'; tr.setAttribute('aria-expanded', !open); ex.hidden = open; if (!open && !td.children.length) td.appendChild(renderResult(r)); };
@@ -252,10 +319,10 @@
 
     // filters
     const pills = $('.pills', wrap);
-    const statuses = ['All', ...['Suppressed', 'Partial opt-outs', 'No suppression found', 'Not in Iterable', 'Invalid email', 'Error'].filter(s => count(s))];
+    const statuses = ['All', ...(byCampaign ? Object.keys(KINDS) : ['Suppressed', 'Partial opt-outs', 'No suppression found', 'Not in Iterable', 'Invalid email', 'Error']).filter(s => count(s))];
     statuses.forEach(s => {
       const b = document.createElement('button'); b.className = 'pill'; b.type = 'button'; b.setAttribute('aria-pressed', s === 'All');
-      b.textContent = s === 'All' ? 'All ' + results.length : s + ' ' + count(s);
+      b.textContent = s === 'All' ? 'All ' + results.length : (byCampaign ? KINDS[s][0] : s) + ' ' + count(s);
       b.addEventListener('click', () => {
         $$('.pill', pills).forEach(p => p.setAttribute('aria-pressed', p === b));
         $$('tr.rowbtn', tbody).forEach(tr => { const show = s === 'All' || tr.dataset.status === s; tr.hidden = !show; if (!show) { tr.nextElementSibling.hidden = true; tr.setAttribute('aria-expanded', 'false'); } });
@@ -274,12 +341,13 @@
 
   // ---------- export ----------
   function csvRows(results) {
-    const head = ['email', 'checked', 'exists', 'status', 'reasons', 'opt_out_channels', 'opt_out_message_types', 'skipped_sends', 'next_steps'];
+    const head = ['email', 'checked', 'exists', 'status', 'campaign', 'campaign_outcome', 'campaign_detail', 'reasons', 'opt_out_channels', 'opt_out_message_types', 'skipped_sends', 'next_steps'];
     const rows = results.map(r => {
       const oo = r.checks?.find(c => c.id === 'optouts');
       const sk = r.checks?.find(c => c.id === 'skips');
       return [
         r.email, new Date(r.checkedAt).toISOString(), r.exists === null ? '' : r.exists ? 'yes' : 'no', r.status,
+        r.campaign ? r.campaign.name + ' (#' + r.campaign.id + ')' : '', r.campaign ? r.campaign.headline : '', r.campaign ? r.campaign.detail : '',
         r.checks?.length ? r.checks.filter(c => !c.pass && c.id !== 'skips' && c.id !== 'optouts').map(c => c.summary).join('; ') : reasonLine(r),
         oo ? oo.detail.channels.map(x => x.name).join('; ') : '',
         oo ? oo.detail.messageTypes.map(x => x.name).join('; ') : '',
