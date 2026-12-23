@@ -6,6 +6,8 @@ compatibility_date = "2026-06-01"
 [assets]
 directory = "../web"
 not_found_handling = "single-page-application"
+# /api/* must hit the Worker, not the static files
+run_worker_first = ["/api/*"]
 
 # Secrets (set with `wrangler secret put <NAME>`, never in this file):
 #   ITERABLE_API_KEY   required — a Standard (server-side) key for the NAR project

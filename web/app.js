@@ -52,7 +52,9 @@
   gate.addEventListener('cancel', e => e.preventDefault()); // Esc doesn't dismiss
   async function verify(code) {
     const r = await fetch('/api/verify', { headers: code ? { 'x-access-code': code } : {} });
-    return r.ok;
+    if (!r.ok) return false;
+    const j = await r.json().catch(() => null);
+    return Boolean(j && j.ok === true);
   }
   function askCode() {
     appMain.hidden = true;
